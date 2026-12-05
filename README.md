@@ -137,7 +137,7 @@ Relayd can be configured entirely via environment variables.
 | `RELAYD_DRY_RUN`              | `false`    | Log planned changes without applying them.                    |
 | `RELAYD_DEBUG`                | `false`    | Enable debug logging.                                         |
 | `RELAYD_INSTANCE`             | _hostname_ | Instance name (e.g. `my-nas`, `test-server`).                 |
-| `RELAYD_IP_FAMILY`            | `ipv4`     | IP family to synchronize (`ipv4`, `ipv6`, `dual`).            |
+| `RELAYD_IP_FAMILY`            | `ipv4`     | `ipv4`, `ipv6` or `dual`. `dual` skips syncs missing an IP.   |
 | `RELAYD_LOCAL_OVERRIDE_IPV4`  | _auto_     | Hardcode the local IPv4 address instead of auto-discovering.  |
 | `RELAYD_LOCAL_OVERRIDE_IPV6`  | _auto_     | Hardcode the local IPv6 address instead of auto-discovering.  |
 | `RELAYD_PUBLIC_OVERRIDE_IPV4` | _auto_     | Hardcode the public IPv4 address instead of auto-discovering. |

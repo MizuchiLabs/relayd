@@ -1,6 +1,7 @@
 package targets
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -38,6 +39,18 @@ func TestOverrides(t *testing.T) {
 	ips, err = r.Resolve(t.Context(), "public")
 	require.NoError(t, err)
 	assert.Equal(t, IPs{IPv6: "2001:db8::1"}, ips, "override needs no network and is normalized")
+}
+
+func TestResolveNeedsEveryFamily(t *testing.T) {
+	t.Setenv("RELAYD_PUBLIC_OVERRIDE_IPV4", "203.0.113.1")
+	r, err := NewResolver("dual")
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	ips, err := r.Resolve(ctx, "public")
+	require.ErrorContains(t, err, "IPv6")
+	assert.False(t, ips.HasAny(), "a half resolved dual result would delete the other family's records")
 }
 
 func TestOverrideInvalid(t *testing.T) {

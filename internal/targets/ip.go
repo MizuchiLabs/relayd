@@ -74,8 +74,11 @@ func (r *Resolver) Resolve(ctx context.Context, scope string) (IPs, error) {
 	} else {
 		ips = r.resolvePublic(ctx)
 	}
-	if !ips.HasAny() {
-		return ips, fmt.Errorf("no %s IP found", scope)
+	switch {
+	case r.want4 && ips.IPv4 == "":
+		return IPs{}, fmt.Errorf("no %s IPv4 found", scope)
+	case r.want6 && ips.IPv6 == "":
+		return IPs{}, fmt.Errorf("no %s IPv6 found", scope)
 	}
 	return ips, nil
 }
