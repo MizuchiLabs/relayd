@@ -16,7 +16,7 @@ require (
 	github.com/mizuchilabs/kata v0.2.1
 	github.com/moby/moby/client v0.6.4
 	github.com/stretchr/testify v1.12.1
-	github.com/urfave/cli/v3 v3.15.1
+	github.com/urfave/cli/v3 v3.15.2
 )
 
 require (
