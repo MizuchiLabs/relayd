@@ -11,11 +11,11 @@ RELAYD_PROVIDER_UNIFI_INSECURE=true # Optional, default true for the self-signed
 ```
 
 - **Scope**: `local`
-- **Requires**: UniFi controller credentials.
+- **Requires**: A UniFi API key. Username and password don't work.
 - **TLS**: UniFi gateways ship with a self-signed certificate, so certificate checks are off by default. If the gateway has a trusted certificate, set `INSECURE=false` to verify it.
 
 ### Adopting Existing Domains
 
-If you manually created a DNS record in your provider's Web UI (e.g., UniFi) and then tell `relayd` to manage that same domain, `relayd` will throw errors since UniFi handles ownership of the record.
+If a host already has a record that `relayd` didn't create, `relayd` logs a warning and skips that host. This is the same for every provider, unless force mode is on.
 
-- **The Fix:** To transfer ownership to `relayd`, simply delete the manually created record from your DNS provider's UI. Within seconds, `relayd` will see the gap, recreate the record via the API, and officially take ownership of it.
+To hand the host over to `relayd`, delete the record in the UniFi UI. `relayd` creates its own on the next sync, which runs every `RELAYD_INTERVAL` (default `5m`) and whenever a container changes.

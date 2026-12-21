@@ -2,12 +2,13 @@
 
 ```env
 RELAYD_PROVIDER_R53_TYPE=route53
-RELAYD_PROVIDER_R53_ZONE_ID=your-zone-id
+RELAYD_PROVIDER_R53_ZONE_ID=your-zone-id # Optional, looked up by name if unset
 RELAYD_PROVIDER_R53_ZONES=example.com
 ```
 
 - **Scope**: `public`
-- **Requires**: AWS credentials and `route53:ChangeResourceRecordSets` permission.
+- **Requires**: AWS credentials with the IAM policy below.
+- **Zone ID**: `ZONE_ID` applies to every zone of the provider, so only set it when `ZONES` has a single zone. Always set it if you have a public and a private hosted zone with the same name, otherwise `relayd` may write to the wrong one.
 
 ### Authentication
 
@@ -22,7 +23,7 @@ AWS_REGION=us-east-1
 # AWS_PROFILE=my-profile (Optional, if using shared credentials file)
 ```
 
-**Required IAM Policy:**
+**Required IAM Policy** (the second statement is only needed without `ZONE_ID`)**:**
 
 ```json
 {
@@ -35,7 +36,7 @@ AWS_REGION=us-east-1
     },
     {
       "Effect": "Allow",
-      "Action": ["route53:ListHostedZones", "route53:ListHostedZonesByName"],
+      "Action": "route53:ListHostedZonesByName",
       "Resource": "*"
     }
   ]

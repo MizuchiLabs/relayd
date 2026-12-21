@@ -13,7 +13,7 @@
 ## Features
 
 - **Docker Native**: Automatically extracts hostnames from `relayd.hosts` and Traefik `.rule` labels.
-- **Dual-Stack Support**: Synchronizes both `A` (IPv4) and `AAAA` (IPv6) records simultaneously.
+- **Dual-Stack Support**: Synchronizes `A` (IPv4) and `AAAA` (IPv6) records. Set `RELAYD_IP_FAMILY=dual` for both, the default is IPv4 only.
 - **Safe Ownership**: Uses specific `TXT` records to track ownership, guaranteeing it will never overwrite or delete domains it doesn't own.
 - **Multi-Provider**: Sync your public domains to Cloudflare, while simultaneously syncing your internal/local domains to Pi-hole, UniFi, or PowerDNS.
 
@@ -23,8 +23,8 @@ Simply run the container and mount the docker socket:
 
 ### Docker Compose
 
-In standard Docker, `relayd` automatically discovers the primary local IP using the OS routing table.
-Use `network_mode: host` to give relayd direct access to the host's network interfaces so it can discover the host's actual LAN IP:
+By default `relayd` publishes your public IP. Providers with `SCOPE=local` publish the host's LAN IP instead.
+Use `network_mode: host` so relayd can see the host's LAN IP and use the host's name as its instance name:
 
 ```yaml
 services:
@@ -43,7 +43,7 @@ services:
 
 `relayd` has **native Docker Swarm support**. Because Swarm's ingress routing mesh automatically routes traffic received on any node to the correct container, you only need to publish **one** IP address for your services.
 
-You should run exactly **one instance** of `relayd` on a manager node. It will automatically detect all swarm services with the `relayd.enable=true` label across the entire cluster and publish its own node's IP.
+You should run exactly **one instance** of `relayd` on a manager node. It will automatically detect all swarm services with the `relayd.enable=true` label across the entire cluster. It publishes your public IP, or its own node's IP for `SCOPE=local` providers (see the note below).
 
 ```yaml
 services:
@@ -57,6 +57,7 @@ services:
         constraints:
           - node.role == manager
     environment:
+      - RELAYD_INSTANCE=swarm # Must stay the same across restarts
       - RELAYD_PROVIDER_CLOUDFLARE_TYPE=cloudflare
       - RELAYD_PROVIDER_CLOUDFLARE_TOKEN=your-api-token
       - RELAYD_PROVIDER_CLOUDFLARE_ZONES=example.com
@@ -96,11 +97,12 @@ Set `RELAYD_PROVIDER_<NAME>_FORCE=true` to skip ownership tracking. relayd then 
 ### Multiple Instances
 
 Each instance tags its TXT records with its instance name (`RELAYD_INSTANCE`, defaults to the hostname). Instances with different names ignore each other's hosts, so several Docker hosts can share one zone safely.
+Without `network_mode: host` the hostname is a random container ID that changes whenever the container is recreated, and relayd then no longer recognizes its own records. Set `RELAYD_INSTANCE` in that case.
 Do not point two instances at the same zone in force mode. Each one deletes the other's records.
 
 ### TTL
 
-Without a TTL, relayd leaves it to the provider: Cloudflare and UniFi use Auto, Hetzner, DigitalOcean and Linode use the zone default. Route53, PowerDNS and RFC2136 have no auto, so relayd uses `5m` there.
+Without a TTL, relayd leaves it to the provider: Cloudflare and UniFi use Auto, Hetzner, DigitalOcean and Linode use the zone default. Route53, PowerDNS and RFC2136 have no auto, so relayd uses `5m` there. Proxied Cloudflare records are always Auto, so a TTL has no effect on them. Namecheap allows at most 60000 seconds, so longer TTLs are lowered to that. Linode only accepts 5m, 1h, 2h, 4h, 8h, 16h and 24h, so relayd picks the nearest one.
 
 Set a default per provider with `RELAYD_PROVIDER_<NAME>_TTL`, or per container with the `relayd.ttl` label (the label wins). If several containers publish the same host with different TTLs, the lowest one is used. When a TTL changes, relayd updates the existing records in place. Pi-hole has no TTL, so both settings are ignored there.
 
@@ -112,7 +114,7 @@ Set `RELAYD_DRY_RUN=true` to log every record relayd would create or delete with
 
 If you are using `relayd` in combination with `tether` and `tetherd` to proxy Traefik configurations to a central hub, you may encounter a DNS routing issue.
 
-By default, an agent running `relayd` will publish its _own_ local IP for its containers. However, since all traffic must flow through your central Traefik instance, DNS queries will point to the agent instead of the central router, causing resolution to fail.
+By default, an agent running `relayd` will publish its _own_ IP for its containers. However, since all traffic must flow through your central Traefik instance, DNS queries will point to the agent instead of the central router, causing resolution to fail.
 
 To fix this, you need to explicitly tell `relayd` on the agent machines to broadcast the central Traefik server's IP instead of their own. You can do this using the IP override environment variables:
 
@@ -122,7 +124,8 @@ services:
     image: ghcr.io/mizuchilabs/relayd:latest
     environment:
       # Override the detected IP with the IP of your central Traefik instance
-      - RELAYD_LOCAL_OVERRIDE_IPV4=192.168.1.10
+      - RELAYD_LOCAL_OVERRIDE_IPV4=192.168.1.10 # For SCOPE=local providers
+      - RELAYD_PUBLIC_OVERRIDE_IPV4=203.0.113.10 # For SCOPE=public providers (the default)
 ```
 
 ## Configuration

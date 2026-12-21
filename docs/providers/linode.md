@@ -7,4 +7,4 @@ RELAYD_PROVIDER_LINODE_ZONES=example.com
 ```
 
 - **Scope**: `public`
-- **Requires**: A Linode Personal Access Token (can be generated in the [Linode Cloud Manager](https://cloud.linode.com/profile/tokens)).
+- **Requires**: A Linode Personal Access Token with Read/Write access to Domains (can be generated in the [Linode Cloud Manager](https://cloud.linode.com/profile/tokens)).
