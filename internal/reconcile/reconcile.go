@@ -91,7 +91,8 @@ func Plan(d Desired, existing []dns.Record) dns.ChangeSet {
 		// A zero TTL means auto, which each provider reports differently, so only explicit TTLs are compared.
 		// TXT is skipped because some providers (UniFi) keep no TTL on it.
 		case r.Type != "TXT" && r.TTL != 0 && cur.TTL != r.TTL:
-			changes.Update = append(changes.Update, r)
+			cur.TTL = r.TTL
+			changes.Update = append(changes.Update, cur)
 		}
 	}
 

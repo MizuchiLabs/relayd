@@ -33,9 +33,11 @@ type Provider struct {
 	Force bool
 	// TTL is the default for this provider's records. Zero leaves it to the provider (auto or zone default).
 	TTL time.Duration
-	// IgnoreTTL is set for providers that have no TTL at all.
+	// IgnoreTTL is set when the provider gives no control over the TTL.
 	IgnoreTTL bool
-	client    client
+	// LimitTTL turns an explicit TTL into one the provider accepts. Nil means it accepts any.
+	LimitTTL func(time.Duration) time.Duration
+	client   client
 }
 
 // LoadProviders builds a provider for every RELAYD_PROVIDER_<NAME>_TYPE variable.
@@ -90,14 +92,20 @@ func newProvider(name string, env env) (*Provider, error) {
 
 	switch typ := env("TYPE"); typ {
 	case "cloudflare":
-		p.client, err = newCloudflare(env, p.Scope)
+		// Proxying a private IP breaks the record, so only public providers proxy by default.
+		// Cloudflare fixes the TTL of proxied records to auto.
+		p.IgnoreTTL, err = parseBool(env("PROXIED"), p.Scope == "public")
+		p.client = newCloudflare(env, p.IgnoreTTL)
 	case "digitalocean":
 		p.client = newDigitalOcean(env)
 	case "hetzner":
 		p.client = newHetzner(env)
 	case "linode":
+		p.LimitTTL = nearestLinodeTTL
 		p.client = newLinode(env)
 	case "namecheap":
+		// https://www.namecheap.com/support/api/methods/domains-dns/set-hosts/
+		p.LimitTTL = func(ttl time.Duration) time.Duration { return min(ttl, 60000*time.Second) }
 		p.client = newNamecheap(env)
 	case "pihole":
 		// Pi-hole has no TXT records, so ownership tracking can't work.
@@ -112,6 +120,10 @@ func newProvider(name string, env env) (*Provider, error) {
 		p.client = newRFC2136(env)
 	case "route53":
 		p.TTL = cmp.Or(p.TTL, defaultTTL)
+		// libdns/route53 only finds a zone by name when it ends in a dot.
+		for i, zone := range p.Zones {
+			p.Zones[i] = withDot(zone)
+		}
 		p.client = newRoute53(env)
 	case "scaleway":
 		p.client = newScaleway(env)
@@ -127,7 +139,7 @@ func newProvider(name string, env env) (*Provider, error) {
 }
 
 // ParseTTL reads a TTL as seconds ("300") or a duration ("5m"). Empty means zero (auto).
-// Values are clamped to 60s..24h, the range every supported provider accepts.
+// Values are clamped to 60s..24h. Stricter providers set LimitTTL.
 func ParseTTL(value string) (time.Duration, error) {
 	if value == "" {
 		return 0, nil

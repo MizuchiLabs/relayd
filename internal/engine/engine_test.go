@@ -49,4 +49,15 @@ func TestHostsForTTL(t *testing.T) {
 
 	pihole := &dns.Provider{Scope: "public", IgnoreTTL: true}
 	assert.Zero(t, hostsFor(pihole, hosts)["label.example.com"])
+
+	capped := &dns.Provider{
+		Scope:    "public",
+		TTL:      time.Hour,
+		LimitTTL: func(time.Duration) time.Duration { return 30 * time.Second },
+	}
+	assert.Equal(t, 30*time.Second, hostsFor(capped, hosts)["label.example.com"], "limit applies to labels")
+	assert.Equal(t, 30*time.Second, hostsFor(capped, hosts)["default.example.com"], "limit applies to the default")
+
+	capped.TTL = 0
+	assert.Zero(t, hostsFor(capped, hosts)["default.example.com"], "auto stays auto")
 }

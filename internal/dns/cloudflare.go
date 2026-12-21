@@ -10,17 +10,12 @@ import (
 	"github.com/libdns/cloudflare"
 )
 
-// Proxying a private IP breaks the record, so only public providers proxy by default.
-func newCloudflare(env env, scope string) (client, error) {
-	proxied, err := parseBool(env("PROXIED"), scope == "public")
-	if err != nil {
-		return nil, err
-	}
+func newCloudflare(env env, proxied bool) client {
 	p := &cloudflare.Provider{APIToken: env("TOKEN")}
 	if proxied {
 		p.HTTPClient = &proxiedClient{client: &http.Client{Timeout: 30 * time.Second}}
 	}
-	return p, nil
+	return p
 }
 
 // proxiedClient sets "proxied": true on A, AAAA and CNAME writes, since libdns/cloudflare has no option for it.

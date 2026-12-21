@@ -2,11 +2,12 @@ package dns
 
 import (
 	"context"
-	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/libdns/digitalocean"
 	"github.com/libdns/libdns"
 )
 
@@ -43,7 +44,7 @@ func (p *Provider) Records(ctx context.Context, zone string) ([]Record, error) {
 	return out, nil
 }
 
-// Apply creates before it deletes, so a host is never left without records mid-update.
+// Apply creates before it deletes, so an IP change never leaves a host without records.
 func (p *Provider) Apply(ctx context.Context, zone string, changes ChangeSet) error {
 	if len(changes.Create) > 0 {
 		if _, err := p.client.AppendRecords(ctx, zone, toLibDNS(changes.Create)); err != nil {
@@ -51,16 +52,39 @@ func (p *Provider) Apply(ctx context.Context, zone string, changes ChangeSet) er
 		}
 	}
 	if len(changes.Update) > 0 {
-		setter, ok := p.client.(libdns.RecordSetter)
-		if !ok {
-			return errors.New("provider can't update records")
-		}
-		if _, err := setter.SetRecords(ctx, zone, toLibDNS(changes.Update)); err != nil {
+		if err := p.update(ctx, zone, changes.Update); err != nil {
 			return err
 		}
 	}
 	if len(changes.Delete) > 0 {
 		if _, err := p.client.DeleteRecords(ctx, zone, toLibDNS(changes.Delete)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// update sets new TTLs, or replaces the records one by one when the provider can't update.
+func (p *Provider) update(ctx context.Context, zone string, records []Record) error {
+	updated := slices.Clone(records)
+	for i, r := range records {
+		updated[i].raw = nil
+		// libdns/digitalocean only updates records that carry their ID.
+		if do, ok := r.raw.(digitalocean.DNS); ok {
+			do.Record.TTL = r.TTL
+			updated[i].raw = do
+		}
+	}
+
+	if setter, ok := p.client.(libdns.RecordSetter); ok {
+		_, err := setter.SetRecords(ctx, zone, toLibDNS(updated))
+		return err
+	}
+	for i := range records {
+		if _, err := p.client.DeleteRecords(ctx, zone, toLibDNS(records[i:i+1])); err != nil {
+			return err
+		}
+		if _, err := p.client.AppendRecords(ctx, zone, toLibDNS(updated[i:i+1])); err != nil {
 			return err
 		}
 	}

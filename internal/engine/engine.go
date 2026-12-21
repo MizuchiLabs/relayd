@@ -184,6 +184,9 @@ func hostsFor(p *dns.Provider, hosts []discovery.Host) map[string]time.Duration 
 		if p.IgnoreTTL {
 			ttl = 0
 		}
+		if ttl > 0 && p.LimitTTL != nil {
+			ttl = p.LimitTTL(ttl)
+		}
 		// When containers disagree on a host's TTL, the lowest explicit one wins.
 		if cur, ok := out[h.Name]; ok && cur != 0 && (ttl == 0 || cur < ttl) {
 			continue

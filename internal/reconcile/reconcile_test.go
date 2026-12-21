@@ -1,10 +1,14 @@
 package reconcile
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/mizuchilabs/relayd/internal/dns"
 	"github.com/mizuchilabs/relayd/internal/targets"
@@ -103,6 +107,27 @@ func TestPlanUpdatesChangedTTL(t *testing.T) {
 	assert.Empty(t, changes.Delete)
 	assert.Equal(t, []dns.Record{{Type: "A", Name: "app", Value: "1.2.3.4", TTL: 5 * time.Minute}}, changes.Update,
 		"TXT must not be updated, UniFi keeps no TTL on it")
+}
+
+func TestPlanUpdateKeepsProviderRecord(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"config":{"dns":{"hosts":["1.2.3.4 app.example.com"]}}}`)
+	}))
+	defer srv.Close()
+	t.Setenv("RELAYD_PROVIDER_PI_TYPE", "pihole")
+	t.Setenv("RELAYD_PROVIDER_PI_URL", srv.URL)
+	t.Setenv("RELAYD_PROVIDER_PI_ZONES", "example.com")
+	providers, err := dns.LoadProviders()
+	require.NoError(t, err)
+	existing, err := providers[0].Records(t.Context(), "example.com")
+	require.NoError(t, err)
+
+	d := desired()
+	d.Force = true
+	d.Hosts["app.example.com"] = 5 * time.Minute
+	want := existing[0]
+	want.TTL = 5 * time.Minute
+	assert.Equal(t, []dns.Record{want}, Plan(d, existing).Update, "providers need their own record to update it")
 }
 
 func TestPlanAutoTTLIsNotCompared(t *testing.T) {
